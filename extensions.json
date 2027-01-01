@@ -1,5 +1,19 @@
 {
   "schemaVersion": 1,
-  "checkedAt": "2027-01-01T11:36:00.4503999+00:00",
-  "extensions": []
+  "checkedAt": "2027-01-01T11:36:40.7549986+00:00",
+  "extensions": [
+    {
+      "repository": "MinamiChiwa/moongate-extension-template",
+      "id": "moongate.template",
+      "version": "1.0.3",
+      "displayNames": {
+        "zh-Hans": "示例扩展",
+        "zh-Hant": "範例擴充"
+      },
+      "descriptions": {
+        "zh-Hans": "显示这场战斗的用时和 DPS",
+        "zh-Hant": "顯示這場戰鬥的用時和 DPS"
+      }
+    }
+  ]
 }
