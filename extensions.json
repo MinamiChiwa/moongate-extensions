@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "checkedAt": "2027-01-01T11:29:43.3743525+00:00",
+  "checkedAt": "2027-01-01T11:34:26.9426894+00:00",
   "extensions": [
     {
       "repository": "MinamiChiwa/moongate-extension-template",
       "id": "moongate.template",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "displayNames": {
         "zh-Hans": "示例扩展",
         "zh-Hant": "範例擴充"
