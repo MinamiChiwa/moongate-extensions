@@ -1,0 +1,79 @@
+# 在上架申请下面回复“同意”就上架，回复“下架”就撤下。
+# 谁的回复算数看 GitHub 权限：对本仓库有写入权限的人都可以。增减审核的人只要在 Settings → Collaborators 里加减，不用改这里。
+name: 审核
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: write
+  issues: write
+jobs:
+  review:
+    if: >-
+      !github.event.issue.pull_request && contains(github.event.issue.labels.*.name, '上架申请') &&
+      (startsWith(github.event.comment.body, '同意') || startsWith(github.event.comment.body, '下架'))
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - id: word
+        name: 确认是谁、说了什么
+        env:
+          WHO: ${{ github.event.comment.user.login }}
+          COMMENT: ${{ github.event.comment.body }}
+        run: |
+          # 只看第一行，去掉空格和标点：“同意这个想法”之类的闲聊不算。
+          word=$(printf '%s' "$COMMENT" | tr -d '\r' | head -n 1 | sed 's/[[:space:]。！!.，,]//g')
+          case "$word" in
+            同意|同意上架) action=approve ;;
+            下架) action=remove ;;
+            *) exit 0 ;;
+          esac
+          permission=$(gh api "repos/$GH_REPO/collaborators/$WHO/permission" --jq .permission 2> /dev/null || echo none)
+          case "$permission" in
+            admin|write) echo "action=$action" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::notice::$WHO 没有本仓库的写入权限，这条回复不算数。" ;;
+          esac
+      - if: steps.word.outputs.action
+        uses: actions/checkout@v4
+      - if: steps.word.outputs.action
+        uses: ./.github/actions/tool
+        with:
+          ref: ${{ vars.MOONGATE_REF }}
+      - if: steps.word.outputs.action
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ACTION: ${{ steps.word.outputs.action }}
+          WHO: ${{ github.event.comment.user.login }}
+        run: |
+          say() { gh issue comment "$ISSUE" --body "$1"; }
+          # 只认机器人写的检查结果里的仓库：那就是审核的人看到的内容，之后改申请不会换成别的仓库。
+          # 同意时必须是最后一次检查通过；下架时用最近一次出现过的仓库。
+          marks=$(gh api "repos/$GH_REPO/issues/$ISSUE/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]") | .body | @base64' |
+            while read -r body; do
+              found=$(printf '%s' "$body" | base64 -d | tr -d '\r' | tail -n 1 | sed -nE 's#^<!-- market:([A-Za-z0-9-]+/[A-Za-z0-9._-]+) -->$#\1#p')
+              echo "${found:--}"
+            done)
+          if [ "$ACTION" = approve ]; then repository=$(tail -n 1 <<< "$marks"); else repository=$(grep -v '^-$' <<< "$marks" | tail -n 1 || true); fi
+          if [ -z "$repository" ] || [ "$repository" = - ]; then
+            say "还没有通过检查，没有可以上架或下架的扩展。改好后回复 \`重新检查\`。"
+            exit 0
+          fi
+          mark="<!-- market:$repository -->"
+          if [ "$ACTION" = approve ]; then
+            if bash .github/update-list.sh "上架 $repository（$WHO 同意）" approve "$repository"; then
+              say "🎉 已上架。几分钟后重新打开 Moongate 的“模块与扩展”页就能看到。以后发新版不用再申请，名单每小时自动更新。"$'\n\n'"$mark"
+              gh issue close "$ISSUE"
+            else
+              say "这次没能上架：重新检查没有通过，或名单没有推送成功。请回复 \`重新检查\` 看原因。"
+            fi
+          elif bash .github/update-list.sh "下架 $repository（$WHO）" remove "$repository"; then
+            say "已下架，不再出现在列表里。已经安装的人不受影响。想重新上架，回复 \`同意\` 即可。"$'\n\n'"$mark"
+          else
+            say "没能下架，名单没有推送成功，请过几分钟再回复一次。"
+          fi
