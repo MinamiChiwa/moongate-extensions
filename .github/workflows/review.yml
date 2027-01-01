@@ -28,7 +28,8 @@ jobs:
           COMMENT: ${{ github.event.comment.body }}
         run: |
           # 只看第一行，去掉空格和标点：“同意这个想法”之类的闲聊不算。
-          word=$(printf '%s' "$COMMENT" | tr -d '\r' | head -n 1 | sed 's/[[:space:]。！!.，,]//g')
+          word="${COMMENT%%$'\n'*}"
+          for mark in $'\r' ' ' '　' '。' '！' '!' '.' '，' ','; do word="${word//"$mark"/}"; done
           case "$word" in
             同意|同意上架) action=approve ;;
             下架) action=remove ;;
