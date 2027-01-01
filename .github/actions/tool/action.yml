@@ -1,0 +1,43 @@
+# 取得检查工具：用最新正式版 Moongate 自己的代码编译，检查通过就一定能装；同一版本只编译一次。
+name: 准备检查工具
+description: 编译或取出缓存的检查工具，放在 RUNNER_TEMP/tool
+inputs:
+  ref:
+    description: 指定 Moongate 的分支或标签；留空时用最新正式版，正式版里还没有这个工具时用 main
+    default: ""
+runs:
+  using: composite
+  steps:
+    - id: source
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REF: ${{ inputs.ref }}
+      run: |
+        repo=MinamiChiwa/Moongate
+        ref="$REF"
+        if [ -z "$ref" ]; then
+          ref=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
+          gh api "repos/$repo/contents/scripts/maintenance/ExtensionMarket?ref=$ref" > /dev/null 2>&1 || ref=main
+        fi
+        echo "sha=$(gh api "repos/$repo/commits/$ref" --jq .sha)" >> "$GITHUB_OUTPUT"
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.x
+    - id: cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/tool
+        key: tool-${{ runner.os }}-${{ steps.source.outputs.sha }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/checkout@v4
+      with:
+        repository: MinamiChiwa/Moongate
+        ref: ${{ steps.source.outputs.sha }}
+        path: .moongate
+        persist-credentials: false
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        dotnet publish .moongate/scripts/maintenance/ExtensionMarket -c Release -o "$RUNNER_TEMP/tool"
+        rm -rf .moongate

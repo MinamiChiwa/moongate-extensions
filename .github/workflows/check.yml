@@ -1,0 +1,38 @@
+name: 检查上架申请
+on:
+  issues:
+    types: [opened, edited, reopened]
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  check:
+    if: >-
+      github.event.issue.state == 'open' && !github.event.issue.pull_request &&
+      contains(github.event.issue.labels.*.name, '上架申请') &&
+      (github.event_name == 'issues' || github.event.comment.body == '重新检查')
+    concurrency:
+      group: check-${{ github.event.issue.number }}
+      cancel-in-progress: true
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tool
+        with:
+          ref: ${{ vars.MOONGATE_REF }}
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          address=$(printf '%s' "$BODY" | tr -d '\r' | awk '/^### /{found=1; next} found && NF {print; exit}')
+          dotnet "$RUNNER_TEMP/tool/MabiTool.ExtensionMarket.dll" check "$address" "$RUNNER_TEMP/result.md" || [ $? -eq 2 ]
+          gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/result.md"

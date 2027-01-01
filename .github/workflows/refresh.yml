@@ -1,0 +1,22 @@
+# 每小时查看名单里的扩展有没有新版本；仓库取不到扩展时先隐藏，恢复后自动显示。
+name: 更新名单
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tool
+        with:
+          ref: ${{ vars.MOONGATE_REF }}
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash .github/update-list.sh "更新扩展版本" refresh

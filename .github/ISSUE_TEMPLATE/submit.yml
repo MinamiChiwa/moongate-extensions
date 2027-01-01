@@ -1,0 +1,13 @@
+name: 申请上架扩展
+description: 让你的扩展出现在 Moongate 的“更多扩展”里
+title: "上架："
+labels: [上架申请]
+body:
+  - type: input
+    id: repository
+    attributes:
+      label: 仓库地址
+      description: 填公开仓库的网址，其他信息会自动从仓库读取。
+      placeholder: https://github.com/你的名字/你的扩展
+    validations:
+      required: true

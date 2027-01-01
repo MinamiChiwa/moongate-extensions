@@ -1,0 +1,41 @@
+# 仓库主人贴上“同意上架”标签后，把最近一次检查通过的那个仓库加进名单。
+name: 上架
+on:
+  issues:
+    types: [labeled]
+permissions:
+  contents: write
+  issues: write
+jobs:
+  approve:
+    if: >-
+      github.event.label.name == '同意上架' && github.actor == github.repository_owner &&
+      contains(github.event.issue.labels.*.name, '上架申请')
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tool
+        with:
+          ref: ${{ vars.MOONGATE_REF }}
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          refuse() {
+            gh issue comment "$ISSUE" --body "$1"
+            gh issue edit "$ISSUE" --remove-label 同意上架
+            exit 0
+          }
+          # 只认机器人最后一条检查结果：那就是审核者看到的内容，之后改申请不会换成别的仓库。
+          last=$(gh api "repos/$GH_REPO/issues/$ISSUE/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]") | .body | @base64' | tail -n 1)
+          repository=$(printf '%s' "$last" | base64 -d | tr -d '\r' | tail -n 1 | sed -nE 's#^<!-- market:([A-Za-z0-9-]+/[A-Za-z0-9._-]+) -->$#\1#p')
+          [ -n "$repository" ] || refuse "还没有通过检查，不能上架。改好后回复 \`重新检查\`。"
+          bash .github/update-list.sh "上架 $repository" approve "$repository" || refuse "这次没能上架：重新检查没有通过，或名单没有推送成功。请回复 \`重新检查\` 再试。"
+          gh issue comment "$ISSUE" --body "🎉 已上架。几分钟后重新打开 Moongate 的“模块与扩展”页就能看到。以后发新版不用再申请，名单每小时自动更新。"
+          gh issue close "$ISSUE"
